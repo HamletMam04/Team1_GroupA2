@@ -10,13 +10,14 @@
 #     LAUNCHER=mpiexec   default; on CPP srun does not work with the conda MPICH
 #SBATCH --job-name=cc-bench
 #SBATCH --partition=compute
+#SBATCH --nodes=1
 #SBATCH --ntasks=32
 #SBATCH --cpus-per-task=1
 #SBATCH --mem-per-cpu=2G
 #SBATCH --time=02:00:00
 #SBATCH --output=bench_%j.out
-# VERIFY: cores per node on `compute`.  If one node has >= 32 cores, add
-# "#SBATCH --nodes=1" so timings are not mixed with inter-node network cost.
+# CPP `compute` nodes have 32 CPUs / ~128 GB each and no time limit (sinfo, Nov 30),
+# so all P <= 32 runs stay on one node: no inter-node network in the timings.
 # VERIFY: whether "#SBATCH --exclusive" is allowed (avoids sharing nodes with other jobs).
 
 set -u

@@ -40,7 +40,9 @@ No NetworkX is used anywhere.
 | Nov 30 | MPI version implemented (`parallel_closeness.py`). It matches the serial output byte for byte on Facebook (P = 1, 2, 4) and on random disconnected graphs (P up to 6, including P > n). |
 | Nov 30 | Wrote the Slurm smoke test (2 ranks) and the benchmark job (P = 1, 4, 8, 16, 32, 3 reps), plus `summarize_timings.py`. Tested locally. |
 | Nov 30 | Code pushed to branch `mpi-closeness` and cloned on `hpc.cpp.edu`. Created conda env `cs4230` (conda-forge: Python 3.11, numpy 2.4.6, mpi4py 4.1.2, MPICH 4.0.3). **Smoke test job 65822 on node cn15: `mpiexec` PASSED, `srun` FAILED** (each process saw "rank 0 of 1"; conda's MPICH doesn't use Slurm's PMI). `mpiexec` is now the default launcher. CPP has no `module` command; conda works without it. |
-| Next | Benchmark Facebook → benchmark Twitter → plots (Dec 5) → slides (Dec 6). |
+| Nov 30 | `sinfo`: `compute` nodes have 32 CPUs / ~128 GB, no time limit, so the benchmark is pinned to one node (`--nodes=1`). Facebook benchmark submitted as job **65823**. |
+| Nov 30 | **Facebook benchmark (job 65823) done.** Every P = 1–32 output matched serial. Median of 3 (s): serial 6.33; P=4 1.94 (speedup 3.26); P=8 1.26 (5.04); P=16 1.26 (5.04); P=32 0.88 (7.22). Compute-only speedup at P=32: 10.46. Results are in `results/facebook_combined_65823/` on the cluster. |
+| Next | Check why P=16 ≈ P=8 on Facebook → benchmark Twitter → benchmark Twitter → plots (Dec 5) → slides (Dec 6). |
 
 ---
 
@@ -76,6 +78,13 @@ handout formula. Both of our datasets are connected, so the convention does not 
   is worth saying in the analysis.
 * Twitter ≈ 19 ms per BFS, so a full serial run takes **≈ 25 min**. It is feasible, so we can
   measure the serial baseline instead of estimating it from a sample.
+
+**Facebook speedup notes (for the analysis slide):**
+* The problem is tiny (≈ 6 s serial on CPP), so read and startup overhead (~0.15–0.3 s, not
+  parallelized) caps the total speedup. Report the compute-only speedup next to it.
+* Hyperthreading: only 16 physical cores per node, so P = 32 uses hyperthreads.
+* P = 16 ≈ P = 8 in job 65823 still needs an explanation (node sharing? that job ran before
+  `--nodes=1` was added? load imbalance?).
 
 **Initial-report slide 4 fix:** the speedup formula rendered as broken glyphs (`Tₚ / Tₚ`).
 The final slides should say `S(P) = T_serial / T_P`, `E(P) = S(P)/P` and `C(P) = P · T_P`.
