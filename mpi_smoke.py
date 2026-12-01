@@ -41,8 +41,9 @@ def main() -> int:
     comm = MPI.COMM_WORLD
     rank, size = comm.Get_rank(), comm.Get_size()
     host = socket.gethostname()
+    cpus = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else "n/a"
     print(f"[rank {rank} of {size}] host={host} pid={os.getpid()} "
-          f"SLURM_PROCID={os.environ.get('SLURM_PROCID', '-')}", flush=True)
+          f"SLURM_PROCID={os.environ.get('SLURM_PROCID', '-')} cpus={cpus}", flush=True)
 
     if size != args.expect:
         print(f"FAIL: rank {rank} sees size {size}, expected {args.expect}. "

@@ -30,13 +30,19 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 # Pick the launcher: srun (Slurm-native, needs a matching PMI plugin) or the
 # mpiexec that ships with our MPI.  Override with LAUNCHER=mpiexec.
 LAUNCHER="${LAUNCHER:-mpiexec}"         # CPP: mpiexec PASSED the smoke test (job 65822); srun FAILED (conda MPICH has no Slurm PMI)
+# Pin each rank to its own physical core.  Without this, Linux sometimes put two
+# ranks on the hyperthreads of one core (Facebook job 65823, P=16: slowest rank ~2x
+# the fastest).  CPP nodes are 2 sockets x 8 cores x 2 threads = 16 physical cores.
+# Set MPI_BIND=none to disable (e.g. on macOS, which does not support binding).
+MPI_BIND="${MPI_BIND:-core}"
 SRUN_MPI="${SRUN_MPI:-}"              # VERIFY: e.g. "pmix" or "pmi2" from `srun --mpi=list`
 
 launch() {  # usage: launch <nranks> <command...>
     local np="$1"; shift
     case "$LAUNCHER" in
         srun)    srun --ntasks="$np" --cpus-per-task=1 ${SRUN_MPI:+--mpi=$SRUN_MPI} "$@" ;;
-        mpiexec) mpiexec -n "$np" "$@" ;;
+        mpiexec) if [ "$MPI_BIND" = "none" ]; then mpiexec -n "$np" "$@"
+                 else mpiexec -bind-to "$MPI_BIND" -n "$np" "$@"; fi ;;
         mpirun)  mpirun -np "$np" "$@" ;;
         *) echo "unknown LAUNCHER=$LAUNCHER" >&2; return 2 ;;
     esac

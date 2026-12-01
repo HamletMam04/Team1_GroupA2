@@ -42,7 +42,8 @@ No NetworkX is used anywhere.
 | Nov 30 | Code pushed to branch `mpi-closeness` and cloned on `hpc.cpp.edu`. Created conda env `cs4230` (conda-forge: Python 3.11, numpy 2.4.6, mpi4py 4.1.2, MPICH 4.0.3). **Smoke test job 65822 on node cn15: `mpiexec` PASSED, `srun` FAILED** (each process saw "rank 0 of 1"; conda's MPICH doesn't use Slurm's PMI). `mpiexec` is now the default launcher. CPP has no `module` command; conda works without it. |
 | Nov 30 | `sinfo`: `compute` nodes have 32 CPUs / ~128 GB, no time limit, so the benchmark is pinned to one node (`--nodes=1`). Facebook benchmark submitted as job **65823**. |
 | Nov 30 | **Facebook benchmark (job 65823) done.** Every P = 1–32 output matched serial. Median of 3 (s): serial 6.33; P=4 1.94 (speedup 3.26); P=8 1.26 (5.04); P=16 1.26 (5.04); P=32 0.88 (7.22). Compute-only speedup at P=32: 10.46. Results are in `results/facebook_combined_65823/` on the cluster. |
-| Next | Check why P=16 ≈ P=8 on Facebook → benchmark Twitter → benchmark Twitter → plots (Dec 5) → slides (Dec 6). |
+| Nov 30 | Diagnosed P=16 ≈ P=8 from the per-rank timings. Work per rank is equal (one component, so every BFS visits the whole graph), but at P=16 the slowest rank took ~0.98 s and the fastest ~0.47 s (~2×). Cause: unpinned ranks sharing hyperthreads of one core while other cores sat idle. Added `mpiexec -bind-to core` (`MPI_BIND` in `slurm/env.sh`, default `core`) and `slurm/binding_check.sbatch` to confirm the fix on CPP. |
+| Next | Run the binding check → rerun Facebook pinned → benchmark Twitter → benchmark Twitter → plots (Dec 5) → slides (Dec 6). |
 
 ---
 
@@ -83,8 +84,12 @@ handout formula. Both of our datasets are connected, so the convention does not 
 * The problem is tiny (≈ 6 s serial on CPP), so read and startup overhead (~0.15–0.3 s, not
   parallelized) caps the total speedup. Report the compute-only speedup next to it.
 * Hyperthreading: only 16 physical cores per node, so P = 32 uses hyperthreads.
-* P = 16 ≈ P = 8 in job 65823 still needs an explanation (node sharing? that job ran before
-  `--nodes=1` was added? load imbalance?).
+* P = 16 ≈ P = 8 in job 65823 was **process placement, not the algorithm**. Cyclic splitting
+  gives every rank the same work, yet at P = 16 the slowest rank took ~2× the fastest because
+  unpinned ranks shared hyperthreads. Fix: `mpiexec -bind-to core`. Use the before/after
+  comparison on the analysis slide.
+* At P = 32 the fastest rank (~0.48 s) is no faster than at P = 16, despite half the sources.
+  That's hyperthreading: two ranks per physical core.
 
 **Initial-report slide 4 fix:** the speedup formula rendered as broken glyphs (`Tₚ / Tₚ`).
 The final slides should say `S(P) = T_serial / T_P`, `E(P) = S(P)/P` and `C(P) = P · T_P`.
