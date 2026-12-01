@@ -29,7 +29,7 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 
 # Pick the launcher: srun (Slurm-native, needs a matching PMI plugin) or the
 # mpiexec that ships with our MPI.  Override with LAUNCHER=mpiexec.
-LAUNCHER="${LAUNCHER:-srun}"
+LAUNCHER="${LAUNCHER:-mpiexec}"         # CPP: mpiexec PASSED the smoke test (job 65822); srun FAILED (conda MPICH has no Slurm PMI)
 SRUN_MPI="${SRUN_MPI:-}"              # VERIFY: e.g. "pmix" or "pmi2" from `srun --mpi=list`
 
 launch() {  # usage: launch <nranks> <command...>

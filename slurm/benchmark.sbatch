@@ -7,7 +7,7 @@
 #     PS="1 4 8 16 32"   rank counts to run (each must be <= --ntasks)
 #     REPS=3             repetitions per configuration (report uses the median)
 #     RUN_SERIAL=1       also run serial_closeness.py REPS times
-#     LAUNCHER=srun      or mpiexec, whichever passed the smoke test
+#     LAUNCHER=mpiexec   default; on CPP srun does not work with the conda MPICH
 #SBATCH --job-name=cc-bench
 #SBATCH --partition=compute
 #SBATCH --ntasks=32

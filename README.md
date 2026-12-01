@@ -38,8 +38,9 @@ No NetworkX is used anywhere.
 | Nov 30 | Team decided on **Wasserman–Faust** scoring for disconnected graphs (see below) and added the disconnected-graph tests. |
 | Nov 30 | Downloaded both SNAP datasets and counted components after preprocessing: **each has 1 connected component**. |
 | Nov 30 | MPI version implemented (`parallel_closeness.py`). It matches the serial output byte for byte on Facebook (P = 1, 2, 4) and on random disconnected graphs (P up to 6, including P > n). |
-| Nov 30 | Wrote the Slurm smoke test (2 ranks) and the benchmark job (P = 1, 4, 8, 16, 32, 3 reps), plus `summarize_timings.py`. Tested locally. **Not yet run on CPP.** |
-| Next | Run the smoke test on CPP and fix the env/launcher → benchmark Facebook → benchmark Twitter → plots (Dec 5) → slides (Dec 6). |
+| Nov 30 | Wrote the Slurm smoke test (2 ranks) and the benchmark job (P = 1, 4, 8, 16, 32, 3 reps), plus `summarize_timings.py`. Tested locally. |
+| Nov 30 | Code pushed to branch `mpi-closeness` and cloned on `hpc.cpp.edu`. Created conda env `cs4230` (conda-forge: Python 3.11, numpy 2.4.6, mpi4py 4.1.2, MPICH 4.0.3). **Smoke test job 65822 on node cn15: `mpiexec` PASSED, `srun` FAILED** (each process saw "rank 0 of 1"; conda's MPICH doesn't use Slurm's PMI). `mpiexec` is now the default launcher. CPP has no `module` command; conda works without it. |
+| Next | Benchmark Facebook → benchmark Twitter → plots (Dec 5) → slides (Dec 6). |
 
 ---
 
