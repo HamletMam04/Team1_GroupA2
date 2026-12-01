@@ -43,8 +43,9 @@ No NetworkX is used anywhere.
 | Nov 30 | `sinfo`: `compute` nodes have 32 CPUs / ~128 GB, no time limit, so the benchmark is pinned to one node (`--nodes=1`). Facebook benchmark submitted as job **65823**. |
 | Nov 30 | **Facebook benchmark (job 65823) done.** Every P = 1–32 output matched serial. Median of 3 (s): serial 6.33; P=4 1.94 (speedup 3.26); P=8 1.26 (5.04); P=16 1.26 (5.04); P=32 0.88 (7.22). Compute-only speedup at P=32: 10.46. Results are in `results/facebook_combined_65823/` on the cluster. |
 | Nov 30 | Diagnosed P=16 ≈ P=8 from the per-rank timings. Work per rank is equal (one component, so every BFS visits the whole graph), but at P=16 the slowest rank took ~0.98 s and the fastest ~0.47 s (~2×). Cause: unpinned ranks sharing hyperthreads of one core while other cores sat idle. Added `mpiexec -bind-to core` (`MPI_BIND` in `slurm/env.sh`, default `core`) and `slurm/binding_check.sbatch` to confirm the fix on CPP. |
-| Nov 30 | **Binding check (job 65825, cn15) confirmed the fix.** With `-bind-to core`, rank i runs on CPUs {i, i+16} (both hyperthreads of physical core i), one rank per core. Facebook P=16, 3 runs: unpinned compute max/min 0.88–1.02 / 0.46–0.51 s, total median 1.245 s; pinned max/min 0.63–0.64 / 0.51–0.52 s, total median **0.811 s** (~35% faster; P=16 speedup ~5.0× → ~7.8×). Outputs identical. Unpinned Twitter job 65824 cancelled. |
-| Next | Rerun Facebook pinned → benchmark Twitter (pinned) → benchmark Twitter → plots (Dec 5) → slides (Dec 6). |
+| Nov 30 | **Binding check (job 65825, cn15) confirmed the fix.** With `-bind-to core`, rank i runs on CPUs {i, i+16} (both hyperthreads of physical core i), one rank per core. Facebook P=16, 3 runs: unpinned compute max/min 0.88–1.02 / 0.46–0.51 s, total median 1.245 s; pinned max/min 0.63–0.64 / 0.51–0.52 s, total median **0.811 s** (~35% faster; P=16 speedup ~5.0× → ~7.8×). Outputs identical. (Job 65824 was the `lscpu` check, not a benchmark; no Twitter job had been submitted yet.) |
+| Nov 30 | Facebook rerun pinned: job **65826** (completed, 1 min). Twitter pinned benchmark submitted after this. |
+| Next | Collect Facebook 65826 + Twitter results → plots (Dec 5) → slides (Dec 6). |
 
 ---
 
