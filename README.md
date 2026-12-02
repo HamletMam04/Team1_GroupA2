@@ -48,7 +48,11 @@ No NetworkX is used anywhere.
 | Nov 30 | Twitter pinned benchmark submitted: job **65827** (completed in 9 h 09 min). |
 | Dec 2 | Copied results to `results/` (65823, 65826, 65827). **Every output for P = 1–32 is byte-identical to serial on both datasets.** Wrote `plot_results.py`, which generates `results/plots/` (runtime, speedup, efficiency, cost, pinning PNGs + `results_table.md`). Analyzed the per-BFS cost per rank (see "Performance results"). |
 | Dec 2 | Added `MPI_MAP` to `slurm/env.sh` (`-map-by socket` spreads ranks round-robin over both sockets) and `slurm/mapping_check.sbatch` to test whether it speeds up P = 4 and 8 (it also prints the NUMA layout). |
-| Next | Run `mapping_check` → final slides (due Dec 6) → presentation (Dec 7). |
+| Dec 2 | `mapping_check` submitted as job **66816** (cn03). Layout confirmed: default placement packs P ≤ 8 onto socket 0; `-map-by socket` alternates sockets (rank 0 → CPU 0, rank 1 → CPU 8, …). Facebook rep 1: P=4 2.161 → 1.913 s (−11%), P=8 1.435 → 1.234 s (−14%), P=16 and P=32 unchanged, as predicted. |
+| Dec 2 | **Job 66816 done; all 7 outputs match serial.** `-map-by socket` vs default: Twitter (1 run) P=4 1,460 → 1,376 s (−5.7%), P=8 919 → 786 s (−14.4%), P=16 475 → 470 s; Facebook (median of 3) P=4 2.161 → 1.913 s, P=8 1.435 → 1.234 s, P=16/32 unchanged. Confirms that per-BFS cost depends on ranks per socket. |
+| Dec 2 | Copied the mapping timings to `results/mapping_66816/`. Added `mapping.png` (default vs socket speedup) and `socket_contention.png` (per-BFS time vs ranks per socket; the key analysis figure). Made `-map-by socket` the default in `slurm/env.sh`. |
+| Dec 2 | Final slide deck drafted (21 slides, Claude artifact; exports to .pptx). Team-tasks slide left blank for the team to fill in. |
+| Next | Fill in team tasks → review the slides together → export .pptx and each member submits (Dec 6) → presentation (Dec 7). |
 
 ---
 
@@ -110,11 +114,12 @@ confirm whether they want `.pyc` files (`python -m compileall .`) or just the so
 ## Performance results (CPP `compute`, 1 node, pinned, median of 3)
 
 Figures: `results/plots/` (`runtime.png`, `speedup.png`, `efficiency.png`, `cost.png`,
-`pinning.png`). Full table: `results/plots/results_table.md`. Regenerate with:
+`pinning.png`, `mapping.png`, `socket_contention.png`). Full table: `results/plots/results_table.md`. Regenerate with:
 
 ```bash
 python plot_results.py --facebook results/facebook_combined_65826 \
-    --twitter results/twitter_combined_65827 --unpinned results/facebook_combined_65823
+    --twitter results/twitter_combined_65827 --unpinned results/facebook_combined_65823 \
+    --mapping results/mapping_66816
 ```
 
 | P | Facebook T_P | speedup | efficiency | cost | Twitter T_P | speedup | efficiency | cost |
@@ -154,11 +159,15 @@ Cost is P · T_P in processor-seconds. T_P = read + bcast + compute (slowest ran
    | P=16 | 8 (both sockets) | 76 ms | 1.57× |
    | P=32 | 16 (hyperthreads) | 122 ms | 2.52× |
 
-   \*Inferred: `-bind-to core` fills cores 0–7 (socket 0) first. Confirm with
-   `lscpu | grep NUMA` on a compute node.
-   Each rank holds its own replica of the CSR (~6 MB for Twitter) plus BFS buffers, so ranks on a
-   socket compete for its shared L3 cache and memory bandwidth. That's why 8 → 16 almost doubles
-   speed (919 s → 475 s, a second socket's cache and memory) while 4 → 8 doesn't.
+   \*Confirmed in job 66816 (cn03): NUMA node 0 = CPUs 0–7,16–23 and node 1 = CPUs 8–15,24–31.
+   Default `-bind-to core` puts ranks 0–7 on CPUs 0–7, so P ≤ 8 uses **only socket 0**.
+   Each rank holds its own replica of the CSR (Twitter: 10.7 MB neighbours + 0.65 MB offsets) plus
+   BFS buffers, about 13 MB per rank. Ranks on a socket share its L3 cache, memory bandwidth **and
+   Turbo clock** (fewer active cores per socket run at a higher frequency). We did not separate
+   these with hardware counters, but clock speed alone would slow both datasets equally, and
+   Twitter (bigger graph) slows more at 8 ranks/socket (1.57×) than Facebook (1.33×), so memory
+   pressure is part of it. That's why 8 → 16 almost doubles speed (919 s → 475 s: a second
+   socket) while 4 → 8 doesn't.
 4. **Hyperthreading (P = 32):** only 16 physical cores, so P = 32 gains just 1.24× over P = 16 on
    Twitter. On Facebook it is slower than P = 16, because the ~0.3 s of fixed overhead dominates
    a 0.8 s run.
@@ -170,8 +179,25 @@ Cost is P · T_P in processor-seconds. T_P = read + bcast + compute (slowest ran
    above. Cost grows slowly from P = 8 to 16 (Twitter 7,352 → 7,603) and jumps at 32 because of
    hyperthreading.
 
-**Possible improvements (future work slide):** spread ranks across sockets (`mpiexec -map-by
-socket`, which would help P = 4 and 8); keep one CSR copy per node in MPI-3 shared memory
+8. **Socket mapping (job 66816) confirms point 3.** With `-bind-to core -map-by socket`, ranks
+   alternate sockets instead of filling socket 0 first. Every output still matches serial.
+
+   | | default T_P | `-map-by socket` T_P | change | speedup (default → socket) |
+   |---|---|---|---|---|
+   | Twitter P=4 | 1,460 s | 1,376 s | −5.7% | 2.69 → 2.86 |
+   | Twitter P=8 | 919 s | 786 s | −14.4% | 4.28 → 5.00 |
+   | Twitter P=16 | 475 s | 470 s | −1.1% | 8.28 → 8.37 |
+   | Facebook P=4 | 2.161 s | 1.913 s | −11.5% | 2.94 → 3.32 |
+   | Facebook P=8 | 1.435 s | 1.234 s | −14.0% | 4.43 → 5.15 |
+   | Facebook P=16 / 32 | 0.807 / 0.868 s | 0.810 / 0.879 s | ≈ 0 | unchanged |
+
+   (Twitter mapping numbers are from 1 run; the earlier runs varied < 1%, so this is reliable.)
+   Per-BFS time on Twitter by **ranks per socket**: 1 → 47 ms, 2 → 56 ms, 4 → 62–63 ms
+   (both P=4 default *and* P=8 socket-mapped), 8 → 74–76 ms, 16 hyperthreads → 122 ms.
+   Same ranks per socket gives the same speed, whichever P or placement produced it.
+
+**Possible improvements (future work slide):** socket mapping is now measured (point 8) and
+should be the default placement; keep one CSR copy per node in MPI-3 shared memory
 (`MPI.Win.Allocate_shared`) to shrink the cache footprint; direction-optimizing (bottom-up) BFS
 to touch fewer edges per level.
 

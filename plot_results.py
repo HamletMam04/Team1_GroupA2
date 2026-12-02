@@ -211,11 +211,109 @@ def table_md(data, unpinned):
     return "\n".join(lines) + "\n"
 
 
+# ---------------------------------------------------------------- socket mapping ---
+N_NODES = {"Facebook": 4039, "Twitter": 81306}
+
+
+def load_mapping(path: str, serial_total: float) -> dict:
+    """Median timings per P from a mapping_check CSV (MPI rows only)."""
+    groups = defaultdict(lambda: defaultdict(list))
+    with open(path) as fh:
+        for row in csv.DictReader(fh):
+            for f in ("t_total", "t_compute_max", "t_compute_min"):
+                groups[int(row["P"])][f].append(float(row[f]))
+    med = {}
+    for P, d in groups.items():
+        m = {f: statistics.median(v) for f, v in d.items()} | {"runs": len(d["t_total"])}
+        m["speedup"] = serial_total / m["t_total"]
+        med[P] = m
+    return med
+
+
+def ranks_per_socket(P: int, placement: str) -> int:
+    """CPP nodes: 2 sockets x 8 cores (x2 hyperthreads); -bind-to core."""
+    if placement == "socket":
+        return max(1, -(-P // 2)) if P <= 16 else 16
+    return P if P <= 8 else (8 if P <= 16 else 16)
+
+
+def fig_mapping(data, mapping, out):
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4))
+    for ax, name in zip(axes, ["Facebook", "Twitter"]):
+        base, mapped = data[name], mapping[name]
+        ys = [base[P]["speedup"] for P in PS]
+        ax.plot(PS, ys, color=ORANGE, marker="s", label="default (fill socket 0 first)")
+        mp = sorted(mapped)
+        my = [mapped[P]["speedup"] for P in mp]
+        ax.plot(mp, my, color=BLUE, marker="o", label="-map-by socket (alternate)")
+        for P in (4, 8):
+            if P in mapped:
+                ax.annotate(f"{mapped[P]['speedup']:.2f}×", (P, mapped[P]["speedup"]),
+                            xytext=(-6, 10), textcoords="offset points", ha="right",
+                            color=TEXT, fontsize=9)
+                ax.annotate(f"{base[P]['speedup']:.2f}×", (P, base[P]["speedup"]),
+                            xytext=(6, -14), textcoords="offset points", ha="left",
+                            color=TEXT, fontsize=9)
+        setup_x(ax)
+        ax.set_xlim(0.85, 45)
+        ax.set_ylim(0, 12)
+        ax.set_ylabel("speedup vs serial")
+        ax.set_title(f"{name}: rank placement")
+        ax.legend(loc="upper left", frameon=False, fontsize=9)
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "mapping.png"))
+    plt.close(fig)
+
+
+def fig_contention(data, mapping, out, name="Twitter"):
+    """Per-BFS time (fastest rank) against ranks sharing one socket, both placements."""
+    n = N_NODES[name]
+    serial_ms = data[name]["serial"]["t_compute_max"] / n * 1e3
+    pts = [("default", P, data[name][P]) for P in PS] + \
+          [("socket", P, m) for P, m in mapping[name].items()]
+    fig, ax = plt.subplots(figsize=(7.6, 4.6))
+    ax.axhline(serial_ms, color=REF, linestyle="--", linewidth=1.2)
+    ax.text(1.0, serial_ms, f"serial {serial_ms:.0f} ms", color=TEXT_2, fontsize=9,
+            va="bottom", ha="left")
+    styles = {"default": dict(color=ORANGE, marker="s", label="default placement"),
+              "socket": dict(color=BLUE, marker="o", label="-map-by socket")}
+    seen = set()
+    groups = defaultdict(list)  # (placement, x) -> [(P, y)]; points at one x share a label
+    for placement, P, m in sorted(pts, key=lambda t: (t[0], t[1])):
+        x = ranks_per_socket(P, placement)
+        y = m["t_compute_min"] / (n // P) * 1e3
+        groups[(placement, x)].append((P, y))
+        st = dict(styles[placement])
+        if placement in seen:
+            st.pop("label")
+        seen.add(placement)
+        ax.plot([x], [y], linestyle="none", markersize=9, **st)
+    for (placement, x), members in groups.items():
+        y = statistics.mean(v for _, v in members)
+        text = "P=" + ", ".join(str(P) for P, _ in members)
+        dx = 10 if placement == "socket" else -10
+        ax.annotate(text, (x, y), xytext=(dx, 0), textcoords="offset points",
+                    ha="left" if dx > 0 else "right", va="center", color=TEXT, fontsize=9)
+    ax.set_xscale("log", base=2)
+    ax.set_xticks([1, 2, 4, 8, 16], ["1", "2", "4", "8", "16\n(hyperthreads)"])
+    ax.minorticks_off()
+    ax.set_xlim(0.7, 23)
+    ax.set_ylim(0, None)
+    ax.set_xlabel("MPI ranks sharing one CPU socket")
+    ax.set_ylabel("time per BFS, fastest rank (ms)")
+    ax.set_title(f"{name}: per-BFS cost depends on ranks per socket", loc="left")
+    ax.legend(loc="upper left", frameon=False)
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "socket_contention.png"))
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--facebook", required=True)
     ap.add_argument("--twitter", required=True)
     ap.add_argument("--unpinned", help="Facebook results from before core pinning")
+    ap.add_argument("--mapping", help="mapping_check results dir (facebook_/twitter_timings.csv)")
     ap.add_argument("--out", default="results/plots")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
@@ -231,6 +329,12 @@ def main():
     fig_cost(data, args.out)
     if unpinned:
         fig_pinning(data["Facebook"], unpinned, args.out)
+    if args.mapping:
+        mapping = {name: load_mapping(os.path.join(args.mapping, f"{name.lower()}_timings.csv"),
+                                      data[name]["serial"]["t_total"])
+                   for name in ("Facebook", "Twitter")}
+        fig_mapping(data, mapping, args.out)
+        fig_contention(data, mapping, args.out)
     with open(os.path.join(args.out, "results_table.md"), "w") as fh:
         fh.write(table_md(data, unpinned))
     print(f"wrote figures and results_table.md to {args.out}")

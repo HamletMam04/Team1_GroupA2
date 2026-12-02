@@ -35,10 +35,11 @@ LAUNCHER="${LAUNCHER:-mpiexec}"         # CPP: mpiexec PASSED the smoke test (jo
 # the fastest).  CPP nodes are 2 sockets x 8 cores x 2 threads = 16 physical cores.
 # Set MPI_BIND=none to disable (e.g. on macOS, which does not support binding).
 MPI_BIND="${MPI_BIND:-core}"
-# Rank placement order.  Empty = MPICH default (fills socket 0's cores first).
-# "socket" = round-robin across sockets (rank 0 -> socket 0, rank 1 -> socket 1, ...),
-# so P=4 and P=8 use both sockets' L3 cache and memory bandwidth.
-MPI_MAP="${MPI_MAP:-}"
+# Rank placement order.  "socket" = round-robin across sockets (rank 0 -> socket 0,
+# rank 1 -> socket 1, ...), so P=4 and P=8 use both sockets' L3 cache and memory
+# bandwidth.  Job 66816: Twitter P=8 919 -> 786 s, P=4 1460 -> 1376 s, P>=16 unchanged.
+# Set MPI_MAP= (empty) for MPICH's default, which fills socket 0's cores first.
+MPI_MAP="${MPI_MAP-socket}"
 SRUN_MPI="${SRUN_MPI:-}"              # VERIFY: e.g. "pmix" or "pmi2" from `srun --mpi=list`
 
 launch() {  # usage: launch <nranks> <command...>
