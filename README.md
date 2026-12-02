@@ -47,7 +47,8 @@ No NetworkX is used anywhere.
 | Nov 30 | Facebook rerun pinned: job **65826** (completed, 1 min). Twitter pinned benchmark submitted after this. |
 | Nov 30 | Twitter pinned benchmark submitted: job **65827** (completed in 9 h 09 min). |
 | Dec 2 | Copied results to `results/` (65823, 65826, 65827). **Every output for P = 1–32 is byte-identical to serial on both datasets.** Wrote `plot_results.py`, which generates `results/plots/` (runtime, speedup, efficiency, cost, pinning PNGs + `results_table.md`). Analyzed the per-BFS cost per rank (see "Performance results"). |
-| Next | Final slides (due Dec 6) → presentation (Dec 7). Optional: `-map-by socket` experiment (see below). |
+| Dec 2 | Added `MPI_MAP` to `slurm/env.sh` (`-map-by socket` spreads ranks round-robin over both sockets) and `slurm/mapping_check.sbatch` to test whether it speeds up P = 4 and 8 (it also prints the NUMA layout). |
+| Next | Run `mapping_check` → final slides (due Dec 6) → presentation (Dec 7). |
 
 ---
 
