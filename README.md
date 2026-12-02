@@ -45,7 +45,9 @@ No NetworkX is used anywhere.
 | Nov 30 | Diagnosed P=16 ≈ P=8 from the per-rank timings. Work per rank is equal (one component, so every BFS visits the whole graph), but at P=16 the slowest rank took ~0.98 s and the fastest ~0.47 s (~2×). Cause: unpinned ranks sharing hyperthreads of one core while other cores sat idle. Added `mpiexec -bind-to core` (`MPI_BIND` in `slurm/env.sh`, default `core`) and `slurm/binding_check.sbatch` to confirm the fix on CPP. |
 | Nov 30 | **Binding check (job 65825, cn15) confirmed the fix.** With `-bind-to core`, rank i runs on CPUs {i, i+16} (both hyperthreads of physical core i), one rank per core. Facebook P=16, 3 runs: unpinned compute max/min 0.88–1.02 / 0.46–0.51 s, total median 1.245 s; pinned max/min 0.63–0.64 / 0.51–0.52 s, total median **0.811 s** (~35% faster; P=16 speedup ~5.0× → ~7.8×). Outputs identical. (Job 65824 was the `lscpu` check, not a benchmark; no Twitter job had been submitted yet.) |
 | Nov 30 | Facebook rerun pinned: job **65826** (completed, 1 min). Twitter pinned benchmark submitted after this. |
-| Next | Collect Facebook 65826 + Twitter results → plots (Dec 5) → slides (Dec 6). |
+| Nov 30 | Twitter pinned benchmark submitted: job **65827** (completed in 9 h 09 min). |
+| Dec 2 | Copied results to `results/` (65823, 65826, 65827). **Every output for P = 1–32 is byte-identical to serial on both datasets.** Wrote `plot_results.py`, which generates `results/plots/` (runtime, speedup, efficiency, cost, pinning PNGs + `results_table.md`). Analyzed the per-BFS cost per rank (see "Performance results"). |
+| Next | Final slides (due Dec 6) → presentation (Dec 7). Optional: `-map-by socket` experiment (see below). |
 
 ---
 
@@ -101,6 +103,76 @@ The final slides should say `S(P) = T_serial / T_P`, `E(P) = S(P)/P` and `C(P) =
 
 **Open question for the instructor:** the handout asks for "the compiled files". For Python,
 confirm whether they want `.pyc` files (`python -m compileall .`) or just the source.
+
+---
+
+## Performance results (CPP `compute`, 1 node, pinned, median of 3)
+
+Figures: `results/plots/` (`runtime.png`, `speedup.png`, `efficiency.png`, `cost.png`,
+`pinning.png`). Full table: `results/plots/results_table.md`. Regenerate with:
+
+```bash
+python plot_results.py --facebook results/facebook_combined_65826 \
+    --twitter results/twitter_combined_65827 --unpinned results/facebook_combined_65823
+```
+
+| P | Facebook T_P | speedup | efficiency | cost | Twitter T_P | speedup | efficiency | cost |
+|---|---|---|---|---|---|---|---|---|
+| serial | 6.36 s | 1.00 | 1.00 | 6.36 | 3,933 s (65.5 min) | 1.00 | 1.00 | 3,933 |
+| 1 | 6.32 s | 1.01 | 1.01 | 6.32 | 3,800 s | 1.03 | 1.03 | 3,800 |
+| 4 | 2.16 s | 2.94 | 0.74 | 8.65 | 1,460 s | 2.69 | 0.67 | 5,840 |
+| 8 | 1.44 s | 4.43 | 0.55 | 11.48 | 919 s | 4.28 | 0.53 | 7,352 |
+| 16 | 0.81 s | 7.87 | 0.49 | 12.92 | 475 s | 8.28 | 0.52 | 7,603 |
+| 32 | 0.87 s | 7.33 | 0.23 | 27.77 | 383 s (6.4 min) | **10.27** | 0.32 | 12,257 |
+
+Cost is P · T_P in processor-seconds. T_P = read + bcast + compute (slowest rank) + gather; the
+`output.txt` write is reported separately.
+
+**Program output (required by the handout):**
+
+| | Top 5 nodes (closeness) | Average |
+|---|---|---|
+| Facebook | 107 (0.4597), 58 (0.3974), 428 (0.3948), 563 (0.3939), 1684 (0.3936) | 0.2761677636 |
+| Twitter | 3359851 (0.4039), 115485051 (0.4018), 813286 (0.3999), 15846407 (0.3969), 15485441 (0.3816) | 0.2603324841 |
+
+### Analysis (for the slides)
+
+1. **Correctness:** every parallel output is byte-identical to the serial output on both datasets.
+2. **Communication is negligible, as the design intended.** Twitter Bcast ≤ 0.027 s and Gatherv
+   ≤ 0.0015 s, against 383–3,933 s total (< 0.01%). The only serial part is rank 0 reading and
+   building the CSR (5–9 s on Twitter, ~2% of T_32).
+3. **The limit is shared memory hardware, not the algorithm.** The work per rank is equal (the
+   cyclic split, and every BFS covers the whole connected graph), yet per-BFS cost grows with the
+   number of ranks sharing a socket:
+
+   | Twitter | ranks per socket* | per-BFS, fastest rank | vs serial |
+   |---|---|---|---|
+   | serial / P=1 | 1 | 47–48 ms | 1.0× |
+   | P=4 | 4 | 62 ms | 1.28× |
+   | P=8 | 8 | 74 ms | 1.53× |
+   | P=16 | 8 (both sockets) | 76 ms | 1.57× |
+   | P=32 | 16 (hyperthreads) | 122 ms | 2.52× |
+
+   \*Inferred: `-bind-to core` fills cores 0–7 (socket 0) first. Confirm with
+   `lscpu | grep NUMA` on a compute node.
+   Each rank holds its own replica of the CSR (~6 MB for Twitter) plus BFS buffers, so ranks on a
+   socket compete for its shared L3 cache and memory bandwidth. That's why 8 → 16 almost doubles
+   speed (919 s → 475 s, a second socket's cache and memory) while 4 → 8 doesn't.
+4. **Hyperthreading (P = 32):** only 16 physical cores, so P = 32 gains just 1.24× over P = 16 on
+   Twitter. On Facebook it is slower than P = 16, because the ~0.3 s of fixed overhead dominates
+   a 0.8 s run.
+5. **Bigger problems scale better:** Twitter (65 min) reaches 10.27× and Facebook (6 s) 7.33×. The
+   fixed overhead of reading and process startup matters less as the work grows.
+6. **Core pinning:** before pinning, P = 16 on Facebook gave 5.04× (unpinned ranks shared
+   hyperthreads). With `-bind-to core` it gives 7.87× (`pinning.png`).
+7. **Cost:** never cost-optimal (P · T_P > T_serial), which follows from the memory contention
+   above. Cost grows slowly from P = 8 to 16 (Twitter 7,352 → 7,603) and jumps at 32 because of
+   hyperthreading.
+
+**Possible improvements (future work slide):** spread ranks across sockets (`mpiexec -map-by
+socket`, which would help P = 4 and 8); keep one CSR copy per node in MPI-3 shared memory
+(`MPI.Win.Allocate_shared`) to shrink the cache footprint; direction-optimizing (bottom-up) BFS
+to touch fewer edges per level.
 
 ---
 

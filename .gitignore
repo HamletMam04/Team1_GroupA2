@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 output.txt
 data/
+results/*/output_P*.txt
+results/*/output_serial.txt

@@ -1,0 +1,10 @@
+data/facebook_combined.txt.gz
+  raw edge lines         : 88234
+  self-loops dropped     : 0
+  nodes (n)              : 4039
+  undirected edges (m)   : 88234
+  connected components   : 1
+  largest component      : 4039 nodes
+  isolated nodes         : 0
+  degree min/mean/max    : 1 / 43.69 / 1045
+  load + CSR time        : 0.14s

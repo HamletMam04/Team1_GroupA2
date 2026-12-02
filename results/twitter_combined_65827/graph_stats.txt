@@ -1,0 +1,10 @@
+data/twitter_combined.txt.gz
+  raw edge lines         : 2420766
+  self-loops dropped     : 22
+  nodes (n)              : 81306
+  undirected edges (m)   : 1342296
+  connected components   : 1
+  largest component      : 81306 nodes
+  isolated nodes         : 0
+  degree min/mean/max    : 1 / 33.02 / 3383
+  load + CSR time        : 5.28s

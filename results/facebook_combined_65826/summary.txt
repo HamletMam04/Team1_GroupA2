@@ -1,0 +1,9 @@
+
+facebook_combined.txt.gz   (baseline: serial, T_s = 6.357s total, 6.223s compute)
+  mode   P runs  T_P total   T_P comp  speedup    eff  cost(P*T)  spd comp
+serial   1    3      6.357      6.223     1.00   1.00       6.36      1.00
+   mpi   1    3      6.318      6.184     1.01   1.01       6.32      1.01
+   mpi   4    3      2.161      2.008     2.94   0.74       8.65      3.10
+   mpi   8    3      1.435      1.263     4.43   0.55      11.48      4.93
+   mpi  16    3      0.807      0.637     7.87   0.49      12.92      9.78
+   mpi  32    3      0.868      0.587     7.33   0.23      27.77     10.60
